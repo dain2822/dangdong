@@ -175,17 +175,14 @@ fun WalkScreen(
         val map = kakaoMap ?: return@LaunchedEffect
 
         if (currentLocationLabel == null) {
-            // 최초: 카메라 이동 + 마커 생성 + TrackingManager 시작
+            // 최초: 카메라 이동 1회 + 마커 생성 (TrackingManager 사용 안 함 → 사용자 지도 이동 유지)
             map.moveCamera(CameraUpdateFactory.newCenterPosition(pos, 15))
             val bitmap = rotateBitmap(createDogMarkerBitmap(context), azimuth)
             val styles = LabelStyles.from(LabelStyle.from(bitmap).setAnchorPoint(0.5f, 0.5f))
             val label = map.labelManager?.layer?.addLabel(LabelOptions.from(pos).setStyles(styles))
             currentLocationLabel = label
-            if (label != null) {
-                map.trackingManager?.startTracking(label)
-            }
         } else {
-            // 이후: moveTo()로 이동 (마커 사라짐 없이)
+            // 이후: 마커만 이동 (카메라는 고정 → 사용자가 지도 이동 시 그 상태 유지)
             currentLocationLabel?.moveTo(pos)
         }
 
@@ -214,17 +211,12 @@ fun WalkScreen(
         }
     }
 
-    // 위험 구역 선택 모드 진입/종료 시 TrackingManager 제어
-    // 선택 모드: tracking 중단 → 지도 드래그 위치 유지
-    // 선택 모드 해제: tracking 재개 → 강아지 마커 다시 따라가기
+    // 위험 구역 선택 모드 진입 시 TrackingManager 중단 (카메라 고정)
+    // 선택 모드 해제 시에도 자동 추적 재개 안 함 → 사용자 지도 이동 유지
     LaunchedEffect(state.isSelectingDangerZone, kakaoMap) {
         val map = kakaoMap ?: return@LaunchedEffect
         if (state.isSelectingDangerZone) {
             map.trackingManager?.stopTracking()
-        } else {
-            currentLocationLabel?.let { label ->
-                map.trackingManager?.startTracking(label)
-            }
         }
     }
 
@@ -423,9 +415,9 @@ fun WalkScreen(
                 icon = Icons.Filled.GpsFixed,
                 contentDescription = "현재 위치",
                 onClick = {
-                    // TrackingManager 재활성화 (수동 이동 후 다시 마커 따라가기)
-                    currentLocationLabel?.let { label ->
-                        kakaoMap?.trackingManager?.startTracking(label)
+                    // 현재 위치로 카메라 1회 이동 (자동 추적 없음 → 이후 사용자 지도 이동 유지)
+                    currentPosition?.let { pos ->
+                        kakaoMap?.moveCamera(CameraUpdateFactory.newCenterPosition(pos, 15))
                     }
                 }
             )
